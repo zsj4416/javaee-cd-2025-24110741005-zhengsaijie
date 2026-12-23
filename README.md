@@ -237,10 +237,6 @@ curl -s http://localhost:8080/shop-ledger/health
 仓库同时提供 `Dockerfile` 与 `docker-compose.yml`；先设置 `SHOP_DB_PASSWORD` 和 `MYSQL_ROOT_PASSWORD`，再运行 `docker compose up -d --build`
 即可启动 MySQL 8 与应用（端口 8081），详见 DEPLOY.md 第 11 节。
 
-## 配对部署验证
-
-本项目尚未由搭档在独立环境中完成部署验证；完成后在此补充：搭档姓名、系统版本、浏览器、验证结果、截图或 issue 链接。
-
 ## 使用提示
 
 - **记一笔**：顶栏「记一笔」或收支页右上角「新增收支」。
