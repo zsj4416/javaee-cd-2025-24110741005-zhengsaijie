@@ -3,6 +3,7 @@ package com.shopledger.service;
 import com.shopledger.dao.CategoryDao;
 import com.shopledger.dao.ProductDao;
 import com.shopledger.dao.ReminderDao;
+import com.shopledger.dao.SettingDao;
 import com.shopledger.dao.StockMovementDao;
 import com.shopledger.dao.TransactionDao;
 import com.shopledger.dao.UserDao;
@@ -28,8 +29,13 @@ import java.util.Random;
  */
 public class SeedData {
 
-    private static final Random RANDOM = new Random(20241020L);
+    private static final Random RANDOM = new Random(20261223L);
+    private static final int HISTORY_DAYS = 90;
     private static final String[] PAYMENTS = {"微信", "支付宝", "现金", "银行卡"};
+    private static final String[] DAILY_EXPENSE_REMARKS = {
+            "购物袋补充", "小票纸采购", "店面清洁用品", "货架标签耗材",
+            "照明灯泡更换", "冰柜除霜用品", "收银台文具", "防潮用品"
+    };
 
     private final UserDao userDao = new UserDao();
     private final CategoryDao categoryDao = new CategoryDao();
@@ -37,6 +43,7 @@ public class SeedData {
     private final TransactionDao transactionDao = new TransactionDao();
     private final StockMovementDao movementDao = new StockMovementDao();
     private final ReminderDao reminderDao = new ReminderDao();
+    private final SettingDao settingDao = new SettingDao();
 
     public void seedIfEmpty() {
         if (userDao.count() > 0) {
@@ -53,6 +60,7 @@ public class SeedData {
         List<Product> products = seedProducts();
         seedBusinessData(adminId, products);
         seedReminders();
+        settingDao.put("demo.lastGeneratedDate", LocalDate.now().toString());
     }
 
     private void seedCategories() {
@@ -80,18 +88,22 @@ public class SeedData {
 
     private List<Product> seedProducts() {
         Object[][] data = {
-                {"SP001", "可口可乐 500ml", "饮料", "瓶", "2.30", "3.50", 46, 12},
-                {"SP002", "农夫山泉 550ml", "饮料", "瓶", "1.10", "2.00", 8, 12},
-                {"SP003", "乐事薯片 原味", "零食", "袋", "4.20", "6.50", 32, 8},
-                {"SP004", "德芙巧克力", "零食", "块", "5.60", "8.00", 5, 8},
-                {"SP005", "康师傅红烧牛肉面", "方便食品", "桶", "3.40", "5.00", 58, 15},
-                {"SP006", "伊利纯牛奶 250ml", "饮料", "盒", "2.60", "4.00", 27, 10},
-                {"SP007", "桃李面包 切片", "烘焙", "袋", "4.80", "7.00", 3, 6},
-                {"SP008", "雀巢速溶咖啡", "饮料", "条", "1.50", "2.50", 64, 20},
-                {"SP009", "蓝月亮洗衣液 1kg", "日用品", "瓶", "18.00", "25.90", 12, 5},
-                {"SP010", "维达抽纸 3层", "日用品", "包", "2.90", "4.50", 40, 10},
-                {"SP011", "南孚 5号电池 2粒", "日用品", "板", "5.00", "8.00", 18, 6},
-                {"SP012", "天堂折叠雨伞", "应急商品", "把", "22.00", "35.00", 4, 5}
+                {"YZ101", "东方树叶 茉莉花茶 500ml", "饮品", "瓶", "3.00", "5.00", 38, 12},
+                {"YZ102", "元气森林 白桃气泡水 480ml", "饮品", "瓶", "3.20", "5.50", 26, 10},
+                {"YZ103", "康师傅 冰红茶 500ml", "饮品", "瓶", "2.10", "3.50", 19, 10},
+                {"NZ201", "蒙牛 纯牛奶 200ml", "乳制品", "盒", "2.40", "3.80", 44, 12},
+                {"NZ202", "光明 原味酸奶 100g", "乳制品", "杯", "2.80", "4.50", 9, 8},
+                {"LS301", "乐事 黄瓜味薯片 70g", "休闲零食", "袋", "4.00", "6.00", 24, 8},
+                {"LS302", "奥利奥 夹心饼干 97g", "休闲零食", "盒", "4.80", "7.50", 16, 6},
+                {"LS303", "三只松鼠 每日坚果 25g", "休闲零食", "袋", "3.50", "5.50", 31, 10},
+                {"LS304", "双汇 王中王火腿肠 30g", "休闲零食", "根", "0.90", "1.50", 75, 20},
+                {"LS305", "老街口 焦糖瓜子 108g", "休闲零食", "袋", "3.20", "5.00", 14, 6},
+                {"HB401", "桃李 豆沙面包 80g", "烘焙", "袋", "2.20", "3.50", 7, 6},
+                {"HB402", "达利园 软面包 200g", "烘焙", "袋", "4.60", "7.00", 13, 6},
+                {"RY501", "清风 抽纸 3层", "日用品", "包", "2.70", "4.20", 35, 10},
+                {"RY502", "立白 洗洁精 500g", "日用品", "瓶", "5.20", "8.50", 11, 5},
+                {"TY601", "海天 金标生抽 500ml", "调味品", "瓶", "6.80", "10.00", 17, 6},
+                {"LD701", "思念 猪肉白菜水饺 400g", "冷冻食品", "袋", "8.50", "13.00", 8, 6}
         };
         List<Product> products = new ArrayList<>();
         for (Object[] row : data) {
@@ -114,18 +126,18 @@ public class SeedData {
 
     private void seedBusinessData(long adminId, List<Product> products) {
         LocalDate today = LocalDate.now();
-        LocalDate start = today.minusDays(59);
+        LocalDate start = today.minusDays(HISTORY_DAYS - 1);
 
         // 先随机生成销售明细，再按“期初入库 + 销售出库 = 当前库存”补入库记录
         List<Sale> sales = new ArrayList<>();
         int[] soldTotals = new int[products.size()];
         for (LocalDate day = start; !day.isAfter(today); day = day.plusDays(1)) {
-            int base = day.getDayOfWeek().getValue() >= 6 ? 13 : 10;
+            int base = day.getDayOfWeek().getValue() >= 6 ? 12 : 8;
             int count = base + RANDOM.nextInt(4);
             for (int i = 0; i < count; i++) {
                 int index = RANDOM.nextInt(products.size());
                 Product product = products.get(index);
-                int quantity = 1 + RANDOM.nextInt(4);
+                int quantity = 1 + RANDOM.nextInt(3);
                 Sale sale = new Sale();
                 sale.day = day;
                 sale.product = product;
@@ -155,7 +167,7 @@ public class SeedData {
                 initial.setQuantity(product.getStock() + soldTotals[i]);
                 initial.setUnitPrice(product.getCostPrice());
                 initial.setNote("期初入库");
-                initial.setOccurredAt(today.minusDays(75));
+                initial.setOccurredAt(start.minusDays(15));
                 initial.setOperatorId(adminId);
                 movementDao.insert(conn, initial);
             }
@@ -188,30 +200,28 @@ public class SeedData {
             for (LocalDate day = start; !day.isAfter(today); day = day.plusDays(1)) {
                 int dayOfMonth = day.getDayOfMonth();
                 if (dayOfMonth == 1) {
-                    insertExpense(conn, adminId, rentCategory, new BigDecimal("1400.00"), day, "门店房租");
-                    insertExpense(conn, adminId, salaryCategory, new BigDecimal("900.00"), day, "兼职员工工资");
+                    insertExpense(conn, adminId, rentCategory, new BigDecimal("1800.00"), day, "门店房租");
+                    insertExpense(conn, adminId, salaryCategory, new BigDecimal("1100.00"), day, "兼职员工工资");
                 }
-                if (dayOfMonth == 5) {
+                if (dayOfMonth == 6) {
                     insertExpense(conn, adminId, utilityCategory,
-                            BigDecimal.valueOf(120 + RANDOM.nextInt(140)), day, "水电费");
+                            BigDecimal.valueOf(150 + RANDOM.nextInt(160)), day, "水电费");
                 }
-                if (day.getDayOfWeek().getValue() == 1) {
+                if (day.getDayOfWeek().getValue() == 3) {
                     insertExpense(conn, adminId, purchaseCategory,
-                            BigDecimal.valueOf(260 + RANDOM.nextInt(340)), day, "周补货");
+                            BigDecimal.valueOf(320 + RANDOM.nextInt(380)), day, "周补货");
                     insertExpense(conn, adminId, shippingCategory,
-                            BigDecimal.valueOf(10 + RANDOM.nextInt(18)), day, "进货运费");
+                            BigDecimal.valueOf(12 + RANDOM.nextInt(22)), day, "进货运费");
                 }
-                if (RANDOM.nextInt(100) < 12) {
-                    Category category = RANDOM.nextBoolean() ? otherExpenseCategory : serviceCategory;
-                    if (category == serviceCategory) {
-                        insertIncome(conn, adminId, serviceCategory,
-                                BigDecimal.valueOf(30 + RANDOM.nextInt(120)), day, "代收快递服务费");
-                    } else {
-                        insertExpense(conn, adminId, otherExpenseCategory,
-                                BigDecimal.valueOf(10 + RANDOM.nextInt(60)), day, "零星支出");
-                    }
+                // 每天至少一笔小额支出，避免出现只有收入、没有支出的日期
+                String dailyRemark = DAILY_EXPENSE_REMARKS[RANDOM.nextInt(DAILY_EXPENSE_REMARKS.length)];
+                insertExpense(conn, adminId, otherExpenseCategory,
+                        BigDecimal.valueOf(6 + RANDOM.nextInt(38)), day, dailyRemark);
+                if (RANDOM.nextInt(100) < 10) {
+                    insertIncome(conn, adminId, serviceCategory,
+                            BigDecimal.valueOf(30 + RANDOM.nextInt(120)), day, "代收快递服务费");
                 }
-                if (RANDOM.nextInt(100) < 4) {
+                if (RANDOM.nextInt(100) < 3) {
                     insertIncome(conn, adminId, otherIncomeCategory,
                             BigDecimal.valueOf(20 + RANDOM.nextInt(80)), day, "废品回收");
                 }
@@ -248,11 +258,11 @@ public class SeedData {
 
     private void seedReminders() {
         Object[][] data = {
-                {"缴纳本月房租", "每月 1 日通过银行转账给房东，记得保留回单。", -2, "HIGH"},
-                {"补货：农夫山泉/面包", "库存已低于预警线，联系供应商安排补货。", 0, "HIGH"},
-                {"核对上周营业款", "核对微信、支付宝与现金收款，确认无遗漏。", 2, "MEDIUM"},
-                {"营业执照年检", "准备营业执照副本与经营场所证明。", 6, "MEDIUM"},
-                {"会员日促销准备", "整理促销海报与小礼品，提前在门口张贴。", 12, "LOW"}
+                {"月底盘点冰柜", "核对冷冻食品与酸奶的保质期，提前下架临期商品。", 3, "HIGH"},
+                {"补货：酸奶/豆沙面包", "这两类商品库存偏低，联系供应商本周补货。", 0, "HIGH"},
+                {"核对上周收款", "核对微信、支付宝、现金和挂账，确认无遗漏。", 2, "MEDIUM"},
+                {"续缴店铺宽带费", "宽带套餐每月自动续费，检查扣款是否成功。", 9, "MEDIUM"},
+                {"更换收银台小票纸", "备用小票纸只剩两卷，下班前补充。", 15, "LOW"}
         };
         for (Object[] row : data) {
             Reminder reminder = new Reminder();

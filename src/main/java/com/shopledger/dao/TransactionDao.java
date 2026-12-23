@@ -96,6 +96,21 @@ public class TransactionDao {
         }
     }
 
+    /** 返回收支流水里最近的一天；表为空时返回 null。 */
+    public LocalDate latestDate() {
+        String sql = "SELECT MAX(txn_date) FROM transactions";
+        try (Connection conn = Db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            if (!rs.next()) {
+                return null;
+            }
+            Date latest = rs.getDate(1);
+            return latest == null ? null : latest.toLocalDate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("查询最新收支日期失败", e);
+        }
+    }
+
     public Transaction findById(long id) {
         String sql = BASE_SELECT + " WHERE t.id = ?";
         try (Connection conn = Db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {

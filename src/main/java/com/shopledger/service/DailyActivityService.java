@@ -19,6 +19,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,10 +31,11 @@ import java.util.logging.Logger;
 /**
  * 演示用的“每日经营流水”生成器。
  *
- * <p>每天第一次访问时，如果当天还没有任何收支记录，就生成一批模拟的零售收入
- * 和日常支出，让总览、最近收支和报表在演示时始终有数据。零售会同步写入
- * OUT 库存流水并扣减库存，保证收支与库存账实一致；真实补货仍由
- * {@link StockService} 写入，因此补货会立刻影响“今日支出”。</p>
+ * <p>应用启动以及每天第一次访问时，会从上次生成日期一直补到当天，因此中间
+ * 隔了几天没打开页面，重启或再次访问时也会把缺的日期逐天补齐。每个补齐的
+ * 日期都会生成模拟零售收入和日常支出，让总览、最近收支和报表始终有数据。
+ * 零售会同步写入 OUT 库存流水并扣减库存；库存不够时先补一笔“模拟补货”的
+ * IN 流水和对应进货支出，保证后面的日期不会因为断货而没有收入。</p>
  *
  * <p>同一天只生成一次：优先看 settings 中的 demo.lastGeneratedDate，
  * 若日期不一致但当天已有流水（例如首次种子数据），也只标记不重复生成。
@@ -67,25 +69,58 @@ public class DailyActivityService {
                 return;
             }
             try {
-                String last = settingDao.get(LAST_DATE_KEY);
-                if (day.toString().equals(last)) {
-                    backfillSimulatedSales(day);
+                LocalDate last = resolveLastDate();
+                if (last != null && last.isAfter(day)) {
+                    // 数据日期比当前日期还晚（例如手工补录了未来流水），不往回生成
                     lastChecked = day;
                     return;
                 }
-                if (transactionDao.countByDate(day) > 0) {
-                    backfillSimulatedSales(day);
-                    settingDao.put(LAST_DATE_KEY, day.toString());
-                    lastChecked = day;
-                    return;
+                LocalDate start = last == null ? day.minusDays(1) : last;
+                for (LocalDate cursor = start.plusDays(1); !cursor.isAfter(day); cursor = cursor.plusDays(1)) {
+                    ensureDay(cursor);
                 }
-                generate(day);
                 lastChecked = day;
             } catch (RuntimeException e) {
                 // 自动生成失败不能影响正常记账，下一次请求会重试
                 LOG.log(Level.WARNING, "生成每日模拟流水失败：" + e.getMessage(), e);
             }
         }
+    }
+
+    private void ensureDay(LocalDate day) {
+        if (transactionDao.countByDate(day) > 0) {
+            backfillSimulatedSales(day);
+            settingDao.put(LAST_DATE_KEY, day.toString());
+            return;
+        }
+        generate(day);
+    }
+
+    /**
+     * 取上次生成到的日期，settings 和实际流水取较晚者，避免覆盖已有数据。
+     * 两者都没有时返回 null。
+     */
+    private LocalDate resolveLastDate() {
+        LocalDate last = null;
+        String stored = settingDao.get(LAST_DATE_KEY);
+        if (stored != null) {
+            try {
+                last = LocalDate.parse(stored);
+            } catch (DateTimeParseException ignored) {
+                // 配置值异常时忽略，下面用流水表的最大日期
+            }
+        }
+        LocalDate latest = transactionDao.latestDate();
+        if (latest != null && (last == null || latest.isAfter(last))) {
+            last = latest;
+        }
+        if (last == null) {
+            return null;
+        }
+        if (!last.toString().equals(stored)) {
+            settingDao.put(LAST_DATE_KEY, last.toString());
+        }
+        return last;
     }
 
     private void generate(LocalDate day) {
@@ -100,6 +135,7 @@ public class DailyActivityService {
         List<Category> incomes = categoryDao.findByType("INCOME");
         List<Category> expenses = categoryDao.findByType("EXPENSE");
         Category sales = pick(incomes, "销售收入");
+        Category purchase = pick(expenses, "进货");
         Category otherExpense = pick(expenses, "其他支出");
         Category shipping = pick(expenses, "运费");
         Category utility = pick(expenses, "水电");
@@ -130,12 +166,27 @@ public class DailyActivityService {
 
         Db.inTransaction(conn -> {
             for (int i = 0; i < saleCount; i++) {
-                Product product = pickAvailable(products, stock);
-                if (product == null) {
-                    break;
+                Product product = products.get(ThreadLocalRandom.current().nextInt(products.size()));
+                int quantity = 1 + ThreadLocalRandom.current().nextInt(3);
+                int available = stock.getOrDefault(product.getId(), 0);
+                if (available < quantity) {
+                    int replenish = 40 + ThreadLocalRandom.current().nextInt(20);
+                    recordInbound(conn, product, replenish, day, admin.getId());
+                    if (purchase != null) {
+                        Transaction replenishTxn = new Transaction();
+                        replenishTxn.setType("EXPENSE");
+                        replenishTxn.setCategoryId(purchase.getId());
+                        replenishTxn.setAmount(product.getCostPrice().multiply(BigDecimal.valueOf(replenish))
+                                .setScale(2, RoundingMode.HALF_UP));
+                        replenishTxn.setTxnDate(day);
+                        replenishTxn.setPaymentMethod(PAYMENTS[ThreadLocalRandom.current().nextInt(PAYMENTS.length)]);
+                        replenishTxn.setRemark("模拟补货：" + product.getName() + " × " + replenish);
+                        replenishTxn.setCreatedBy(admin.getId());
+                        transactionDao.insert(conn, replenishTxn);
+                    }
+                    available += replenish;
+                    stock.put(product.getId(), available);
                 }
-                int available = stock.get(product.getId());
-                int quantity = 1 + ThreadLocalRandom.current().nextInt(Math.min(4, available));
                 Transaction txn = new Transaction();
                 txn.setType("INCOME");
                 txn.setCategoryId(sales.getId());
@@ -221,17 +272,21 @@ public class DailyActivityService {
         });
     }
 
-    private Product pickAvailable(List<Product> products, Map<Long, Integer> stock) {
-        List<Product> available = new ArrayList<>();
-        for (Product product : products) {
-            if (stock.getOrDefault(product.getId(), 0) > 0) {
-                available.add(product);
-            }
-        }
-        if (available.isEmpty()) {
-            return null;
-        }
-        return available.get(ThreadLocalRandom.current().nextInt(available.size()));
+    /** 写一条模拟补货入库流水，并增加库存。调用方负责同步记一笔进货支出。 */
+    private void recordInbound(Connection conn, Product product, int quantity, LocalDate day,
+                               Long operatorId) throws SQLException {
+        StockMovement movement = new StockMovement();
+        movement.setProductId(product.getId());
+        movement.setType("IN");
+        movement.setQuantity(quantity);
+        movement.setUnitPrice(product.getCostPrice().setScale(2, RoundingMode.HALF_UP));
+        movement.setNote("模拟补货");
+        movement.setOccurredAt(day);
+        movement.setOperatorId(operatorId);
+        movement.setProductName(product.getName());
+        movement.setProductUnit(product.getUnit());
+        movementDao.insert(conn, movement);
+        productDao.updateStock(conn, product.getId(), quantity);
     }
 
     /** 写一条销售出库流水，并扣减库存。调用方负责保证库存足够。 */

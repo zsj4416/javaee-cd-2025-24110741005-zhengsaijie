@@ -1,6 +1,7 @@
 package com.shopledger.web;
 
 import com.shopledger.util.Db;
+import com.shopledger.service.DailyActivityService;
 import com.shopledger.service.SeedData;
 
 import javax.servlet.ServletContextEvent;
@@ -20,6 +21,7 @@ public class AppInitializer implements ServletContextListener {
             Db.init();
             SeedData seedData = new SeedData();
             seedData.seedIfEmpty();
+            new DailyActivityService().ensureToday();
             sce.getServletContext().setAttribute("appReady", Boolean.TRUE);
             LOG.info("店铺账本初始化完成");
         } catch (RuntimeException e) {
