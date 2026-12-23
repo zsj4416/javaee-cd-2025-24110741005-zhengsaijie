@@ -39,22 +39,22 @@ export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-1.8.jdk/Contents/Home
 ## 2. 获取代码
 
 ```bash
-git clone https://github.com/zsj4416/shop-ledger.git
-cd shop-ledger
+git clone https://github.com/zsj4416/javaee-cd-2025-24110741005-zhengsaijie.git
+cd javaee-cd-2025-24110741005-zhengsaijie
 ```
 
 ---
 
 ## 3. 初始化数据库
 
-`database/init.sql` 负责创建数据库、应用账号和授权。执行前先改密码：
+`db/` 目录提供完整的初始化脚本：`01_create_database.sql` 创建数据库、专用账号和授权，`02_schema.sql` 创建 7 张表，`03_init_data.sql` 写入 90 天演示数据，`init.sh` 把这三步串起来。
+
+推荐在仓库根目录执行（macOS / Linux / WSL）：
 
 ```bash
-# 1) 把文件里的 CHANGE_ME 换成你自己的密码（两处账号定义 + 授权语句前）
-vim database/init.sql
-
-# 2) 用 MySQL 管理员账号执行
-mysql -uroot -p < database/init.sql
+export SHOP_DB_PASSWORD='你的应用数据库密码'
+export MYSQL_ROOT_PASSWORD='你的 MySQL root 密码'   # 不设置则运行时询问
+bash db/init.sh
 ```
 
 脚本会创建：
@@ -62,15 +62,19 @@ mysql -uroot -p < database/init.sql
 - 数据库 `shop_ledger`（`utf8mb4` / `utf8mb4_unicode_ci`）
 - 账号 `shop_ledger_app`@`localhost` 与 `@127.0.0.1`
 - 该账号对 `shop_ledger.*` 的增删改查与建表权限
+- 导入表结构；当 `users` 表为空时导入演示数据，已有数据时跳过导入
 
-表的 DDL 由应用启动时自动执行（`src/main/resources/schema.sql`），
-也可以手动导入：
+也可以手工执行：
 
 ```bash
-mysql -ushop_ledger_app -p shop_ledger < src/main/resources/schema.sql
+# 把 db/01_create_database.sql 中的所有 CHANGE_ME 换成自己的应用密码
+vim db/01_create_database.sql
+mysql -uroot -p < db/01_create_database.sql
+mysql -uroot -p shop_ledger < db/02_schema.sql
+mysql -uroot -p shop_ledger < db/03_init_data.sql
 ```
 
-首次启动会自动写入演示数据（默认管理员 `admin` / `admin123`）。
+`db/02_schema.sql` 与 `src/main/resources/schema.sql` 内容一致，应用启动时也会自动执行该建表脚本；`db/03_init_data.sql` 是当前演示库的快照（16 个商品、90 天收支与库存流水、5 条提醒）。如果只执行 `01_create_database.sql`，应用首次启动会自动建表并由 `SeedData` 写入同样的演示数据，默认管理员为 `admin` / `admin123`。
 
 ---
 
@@ -182,7 +186,7 @@ Tomcat 根路径下没有应用。必须带上下文路径：`/shop-ledger/login
 
 **Q4：`Communications link failure` 或 `Access denied for user 'shop_ledger_app'@'localhost'`。**
 - 确认 MySQL 已启动：`mysqladmin -uroot -p ping`
-- 确认 `db.properties` 里的密码与 `init.sql` 里一致
+- 确认 `db.properties` 里的密码与 `db/01_create_database.sql` 中设置的应用密码一致
 - 确认账号对 `127.0.0.1` 和 `localhost` 都建过（MySQL 会把两者视为不同 host）
 
 **Q5：端口 8080 被占用，启动报 `Address already in use`。**
@@ -247,6 +251,7 @@ MySQL 固定 `mysql:8.0`，应用端口映射到宿主机的 8081，数据库映
 ```bash
 mvn clean package -DskipTests          # 先构建 WAR，镜像只负责搬运
 export SHOP_DB_PASSWORD='换成你自己的密码'
+export MYSQL_ROOT_PASSWORD='换成你自己的 root 密码'
 docker compose up -d --build
 docker compose ps                      # 等 db 变成 healthy
 ./scripts/smoke.sh http://localhost:8081/shop-ledger
@@ -257,8 +262,9 @@ docker compose down -v                 # 连数据卷一起清掉
 说明两点：
 
 1. 容器里的数据库由 `mysql:8.0` 镜像首次启动时创建（`MYSQL_DATABASE` / `MYSQL_USER`），
-   应用启动时会自己跑 `schema.sql`，因此**不需要**再执行 `database/init.sql`——
-   那个脚本里写的是本地账号和密码，在容器里反而会冲突。
+   应用启动时会自己跑 `schema.sql`，因此**不需要**再执行 `db/init.sh`——
+   那个脚本里写的是本地账号和密码，在容器里反而会冲突。compose 不再提供默认密码，
+   两个环境变量都必须先设置。
 2. 连接参数通过 `SHOP_DB_URL` / `SHOP_DB_USERNAME` / `SHOP_DB_PASSWORD` 环境变量注入，
    镜像里没有明文密码；本地运行时这三个变量不存在，就退回读 `db.properties`。
 

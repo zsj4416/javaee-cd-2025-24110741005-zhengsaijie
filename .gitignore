@@ -1,5 +1,9 @@
 target/
 .idea/
+.vscode/
+.settings/
+.project
+.classpath
 *.iml
 *.ipr
 *.iws
@@ -9,4 +13,22 @@ out/
 *.war
 *.tmp
 .DS_Store
+
+# 本地数据库连接配置（含密码，使用 db.properties.example 作为模板）
 src/main/resources/db.properties
+db.properties
+!db.properties.example
+
+# 本地环境变量与各类密钥文件
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.secret
+credentials*.json

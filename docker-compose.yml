@@ -9,8 +9,8 @@ services:
     environment:
       MYSQL_DATABASE: shop_ledger
       MYSQL_USER: shop_ledger_app
-      MYSQL_PASSWORD: ${SHOP_DB_PASSWORD:-ShopLedger_2026_App}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123456}
+      MYSQL_PASSWORD: "${SHOP_DB_PASSWORD:?请先设置 SHOP_DB_PASSWORD}"
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?请先设置 MYSQL_ROOT_PASSWORD}"
     ports:
       - "3307:3306"
     volumes:
@@ -32,7 +32,7 @@ services:
     environment:
       SHOP_DB_URL: "jdbc:mysql://db:3306/shop_ledger?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
       SHOP_DB_USERNAME: shop_ledger_app
-      SHOP_DB_PASSWORD: ${SHOP_DB_PASSWORD:-ShopLedger_2026_App}
+      SHOP_DB_PASSWORD: "${SHOP_DB_PASSWORD:?请先设置 SHOP_DB_PASSWORD}"
     ports:
       - "8081:8080"
 

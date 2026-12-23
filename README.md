@@ -81,10 +81,29 @@ MySQL（HikariCP 连接池）
 小型店铺收支记账与库存/
 ├── pom.xml
 ├── README.md
-├── database/
-│   └── init.sql                 # 建库、建专用账号、授权
+├── DEPLOY.md
+├── Dockerfile
+├── docker-compose.yml
+├── AI_LOG.md                    # AI 协作记录
+├── db/
+│   ├── 01_create_database.sql   # 建库、专用账号、授权
+│   ├── 02_schema.sql            # 建表脚本（与 resources/schema.sql 一致）
+│   ├── 03_init_data.sql         # 初始化演示数据（90 天）
+│   └── init.sh                  # 一键建库、建表、导入初始化数据
 ├── docs/
+│   ├── 需求/
+│   │   └── 需求规格说明书.docx
+│   ├── 设计/
+│   │   ├── 架构设计说明书.docx
+│   │   ├── 数据库设计说明书.docx
+│   │   └── 接口清单.docx
+│   ├── 测试/
+│   │   ├── 测试用例集.docx
+│   │   ├── 测试报告.docx
+│   │   └── 缺陷登记与回归记录.docx
 │   └── screenshots/             # 界面截图
+├── scripts/
+│   └── smoke.sh                 # 部署后冒烟脚本
 └── src/main/
     ├── java/com/shopledger/
     │   ├── model/               # User / Category / Transaction / Product / StockMovement / Reminder
@@ -115,19 +134,41 @@ MySQL（HikariCP 连接池）
 ### 2. 获取代码
 
 ```bash
-git clone https://github.com/zsj4416/shop-ledger.git
-cd shop-ledger
+git clone https://github.com/zsj4416/javaee-cd-2025-24110741005-zhengsaijie.git
+cd javaee-cd-2025-24110741005-zhengsaijie
 ```
 
 ### 3. 初始化数据库
 
-先复制配置模板：
+仓库的 `db/` 目录提供完整初始化脚本：`01_create_database.sql` 建库和专用账号，`02_schema.sql` 建表，`03_init_data.sql` 写入 90 天演示数据，`init.sh` 把三步串起来。
+
+macOS / Linux（或 WSL）推荐直接执行：
+
+```bash
+export SHOP_DB_PASSWORD='你的应用数据库密码'
+export MYSQL_ROOT_PASSWORD='你的 MySQL root 密码'
+bash db/init.sh
+```
+
+脚本会创建数据库 `shop_ledger`（utf8mb4）、账号 `shop_ledger_app`（`localhost` 与 `127.0.0.1`）、授予该库的增删改查与建表权限，导入 7 张表的表结构和初始化数据；如果 `users` 表已有数据，第 3 步会跳过，不会清空已有数据。`MYSQL_ROOT_PASSWORD` 不设置时脚本会交互式询问，不会把密码写进文件；`MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_ROOT_USER`、`MYSQL_BIN` 也可通过环境变量覆盖，默认连接本机 root 和 3306 端口。
+
+也可以手工执行：
+
+```bash
+# 先把 db/01_create_database.sql 中的所有 CHANGE_ME 改成自己的应用密码
+vim db/01_create_database.sql
+mysql -uroot -p < db/01_create_database.sql
+mysql -uroot -p shop_ledger < db/02_schema.sql
+mysql -uroot -p shop_ledger < db/03_init_data.sql
+```
+
+`02_schema.sql` 与 `src/main/resources/schema.sql` 内容一致；`03_init_data.sql` 是当前演示库的快照，包括 `admin` / `admin123`、9 个分类、16 个商品、90 天收支与库存流水和 5 条提醒。如果手工方式跳过了 `02_schema.sql` 或 `03_init_data.sql`，应用启动时仍会自动建表，并在 `users` 为空时由 `SeedData` 写入同样的演示数据。
+
+然后复制配置模板，把**同一个应用密码**写入 `db.properties`：
 
 ```bash
 cp src/main/resources/db.properties.example src/main/resources/db.properties
 ```
-
-打开 `database/init.sql`，把两处 `CHANGE_ME` 换成自己的数据库密码；再打开 `db.properties`，填写**同一个密码**：
 
 ```properties
 jdbc.url=jdbc:mysql://localhost:3306/shop_ledger?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
@@ -135,21 +176,7 @@ jdbc.username=shop_ledger_app
 jdbc.password=你的密码
 ```
 
-然后用 MySQL 管理员执行初始化脚本：
-
-```bash
-mysql -uroot -p < database/init.sql
-```
-
-脚本会创建：
-
-- 数据库 `shop_ledger`（utf8mb4）
-- 专用账号 `shop_ledger_app`（`localhost` 和 `127.0.0.1`）
-- 仅对 `shop_ledger.*` 的 `SELECT / INSERT / UPDATE / DELETE / CREATE / ALTER / INDEX / REFERENCES` 权限
-
-数据库和表由应用自动初始化：库已存在时执行 `schema.sql` 建表；库不存在时，如果账号有建库权限，也会自动创建。使用上面的专用账号时，数据库已经由管理员创建，应用只需要建表权限。
-
-> `db.properties` 已加入 `.gitignore`，不要提交真实密码。仓库里只保留 `db.properties.example`。
+> `db.properties` 已加入 `.gitignore`，不要提交真实密码。仓库里只保留 `db.properties.example` 和 SQL 中的 `CHANGE_ME` 占位符。
 
 ### 4. 构建
 
@@ -207,12 +234,12 @@ curl -s http://localhost:8080/shop-ledger/health
 ./scripts/smoke.sh
 ```
 
-仓库同时提供 `Dockerfile` 与 `docker-compose.yml`，可用 `docker compose up -d --build`
-一键起 MySQL 8 与应用（端口 8081），详见 DEPLOY.md 第 11 节。
+仓库同时提供 `Dockerfile` 与 `docker-compose.yml`；先设置 `SHOP_DB_PASSWORD` 和 `MYSQL_ROOT_PASSWORD`，再运行 `docker compose up -d --build`
+即可启动 MySQL 8 与应用（端口 8081），详见 DEPLOY.md 第 11 节。
 
 ## 配对部署验证
 
-本项目已由搭档在独立环境中部署验证：**【待搭档完成后填写：姓名 / 系统版本 / 浏览器 / 结果 / 截图或 issue 链接】**。
+本项目尚未由搭档在独立环境中完成部署验证；完成后在此补充：搭档姓名、系统版本、浏览器、验证结果、截图或 issue 链接。
 
 ## 使用提示
 
@@ -221,7 +248,7 @@ curl -s http://localhost:8080/shop-ledger/health
 - **每日模拟数据**：应用启动或每天第一次打开系统时，会自动补齐上次生成日到当天的零售收入和日常支出，没登录的日期也会一起补；同一天刷新或重启不会重复生成。
 - **库存预警**：商品库存 ≤ 预警值时，会出现在总览与库存页的预警区，可直接点「补货」跳转到入库弹窗。
 - **报表导出**：报表页选择日期区间后点「导出 CSV」，文件带 BOM，Excel 打开中文不乱码。
-- **数据重置**：停止应用后执行 `DROP DATABASE shop_ledger;`，再次启动会重新建库并写入演示数据。
+- **数据重置**：停止应用后由 MySQL 管理员执行 `DROP DATABASE shop_ledger;`，再执行 `bash db/init.sh` 重建数据库、表结构和演示数据，最后启动应用。
 
 ## 数据库表
 
@@ -230,7 +257,7 @@ curl -s http://localhost:8080/shop-ledger/health
 ## 安全说明
 
 - 数据库密码只保存在本地 `db.properties`，该文件不会提交到 Git。
-- 仓库中的 `database/init.sql` 和 `db.properties.example` 使用 `CHANGE_ME` 占位，使用前必须替换。
+- 仓库中的 `db/01_create_database.sql` 和 `db.properties.example` 使用 `CHANGE_ME` 占位，使用前必须替换。
 - 应用密码使用 PBKDF2 哈希存储，登录后更换 Session，所有 SQL 使用预编译参数。
 - 如果要把项目公开，请不要在 README、截图或提交记录中出现真实数据库密码。
 - 生产环境建议通过环境变量或容器 Secret 注入数据库配置，而不是把密码写进 WAR。
@@ -246,7 +273,7 @@ Tomcat 版本不对。请使用 **Tomcat 9.0.x**；Tomcat 10+ 用的是 `jakarta
 检查：
 
 1. MySQL 是否已启动；
-2. 是否执行过 `database/init.sql`；
+2. 是否执行过 `db/init.sh`（或等效地执行了 `db/01_create_database.sql`）；
 3. `db.properties` 中的用户名、密码是否与 SQL 中一致；
 4. 数据库 `shop_ledger` 是否存在。
 
@@ -270,6 +297,10 @@ Tomcat 版本不对。请使用 **Tomcat 9.0.x**；Tomcat 10+ 用的是 `jakarta
 - CSV 导出（UTF-8 BOM）、分页与筛选、Chart.js 数据注入；
 - `mvn package` 构建通过；
 - 桌面端（1440px）与手机端（390px）截图检查，无控制台报错与横向溢出，手机端表格可横向滑动。
+
+## AI 工具使用声明
+
+本项目在需求梳理、架构与数据库设计、接口整理、代码实现、测试用例和文档排版过程中使用了 AI 编程助手辅助，工具为 **DeepSeek Harness（DeepSeek 系列模型）**。用途包括生成设计文档初稿、补充演示数据与测试脚本、排查构建和运行问题。各次协作的提示要点、产出摘要、采纳与修改情况按实际提交逐条记录在 [AI_LOG.md](AI_LOG.md)；AI 生成内容在提交前均经过本地构建、数据库导入、部署或接口测试验证。仓库中的数据库密码均为占位符或演示配置，真实数据库密码只保存在未提交的本地 `db.properties` 中。
 
 ## 说明
 
