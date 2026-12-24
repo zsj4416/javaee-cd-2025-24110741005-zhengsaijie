@@ -39,8 +39,8 @@ export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-1.8.jdk/Contents/Home
 ## 2. 获取代码
 
 ```bash
-git clone https://github.com/zsj4416/javaee-cd-2025-24110741005-zhengsaijie.git
-cd javaee-cd-2025-24110741005-zhengsaijie
+git clone https://github.com/zsj4416/javaee-cd-2026-24110741005-zhengsaijie.git
+cd javaee-cd-2026-24110741005-zhengsaijie
 ```
 
 ---
