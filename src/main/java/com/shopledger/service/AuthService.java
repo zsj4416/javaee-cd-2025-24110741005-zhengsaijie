@@ -4,6 +4,9 @@ import com.shopledger.dao.UserDao;
 import com.shopledger.model.User;
 import com.shopledger.util.PasswordUtil;
 
+/**
+ * 登录鉴权服务。根据用户名查询用户并校验密码哈希，认证通过后返回不含密码字段的用户对象。
+ */
 public class AuthService {
 
     private final UserDao userDao = new UserDao();

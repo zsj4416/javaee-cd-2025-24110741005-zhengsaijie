@@ -13,6 +13,9 @@ import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+/**
+ * 提醒待办服务。负责提醒查询、关联支出、库存补货提醒同步和新增、修改校验。
+ */
 public class ReminderService {
 
     private static final Logger LOG = Logger.getLogger(ReminderService.class.getName());

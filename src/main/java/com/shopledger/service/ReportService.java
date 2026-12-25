@@ -14,6 +14,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * 经营报表服务。按日期区间聚合收入、支出、分类占比、日趋势和热销商品，并支持导出 CSV。
+ */
 public class ReportService {
 
     private final TransactionDao transactionDao = new TransactionDao();

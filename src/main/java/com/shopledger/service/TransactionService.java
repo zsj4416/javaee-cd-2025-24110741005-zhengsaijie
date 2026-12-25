@@ -10,6 +10,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * 收支记录服务。负责收支查询、金额与分类校验、保存、更新、删除及区间合计。
+ */
 public class TransactionService {
 
     private final TransactionDao transactionDao = new TransactionDao();

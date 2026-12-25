@@ -18,6 +18,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * 经营总览服务。汇总今日与本月收支、低库存、待办提醒、最近流水和趋势图所需数据。
+ */
 public class DashboardService {
 
     private final TransactionDao transactionDao = new TransactionDao();
