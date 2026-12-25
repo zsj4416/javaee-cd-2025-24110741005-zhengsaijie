@@ -9,6 +9,9 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 
+/**
+ * 商品档案服务。负责商品查询、低库存筛选、编码生成，以及商品保存、停用和删除前的校验。
+ */
 public class ProductService {
 
     private final ProductDao productDao = new ProductDao();

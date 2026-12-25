@@ -18,6 +18,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * 库存服务。负责库存流水分页与汇总，并在同一数据库事务内完成入库、出库、盘点及可选收支联动。
+ */
 public class StockService {
 
     private final StockMovementDao movementDao = new StockMovementDao();

@@ -5,6 +5,9 @@ import com.shopledger.model.Category;
 
 import java.util.List;
 
+/**
+ * 收支分类服务。负责分类查询、使用情况统计以及新增、修改、删除时的业务校验。
+ */
 public class CategoryService {
 
     private final CategoryDao categoryDao = new CategoryDao();
